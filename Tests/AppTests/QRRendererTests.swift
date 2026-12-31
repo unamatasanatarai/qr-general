@@ -111,6 +111,33 @@ public enum QRRendererTests {
             assert(!controller.hasQRCode, "Invalid size disables output")
         }
 
+        testRunner("Window loads text from the pasteboard and ignores blank pasteboards") {
+            let pasteboard = NSPasteboard(name: NSPasteboard.Name("QRGeneralTests.\(UUID().uuidString)"))
+            defer { pasteboard.releaseGlobally() }
+
+            let controller = QRWindowController()
+            pasteboard.clearContents()
+            pasteboard.setString("   \n", forType: .string)
+            controller.loadText(from: pasteboard)
+            assert(controller.textView.string.isEmpty, "Blank pasteboard text should be ignored")
+            assert(!controller.hasQRCode, "No code from blank pasteboard")
+
+            pasteboard.clearContents()
+            pasteboard.setString(url, forType: .string)
+            controller.loadText(from: pasteboard)
+            assert(controller.textView.string == url, "Pasteboard text should fill the input")
+            assert(controller.hasQRCode, "Code should be generated from pasteboard text")
+        }
+
+        testRunner("Window is resizable with its starting size as the minimum") {
+            let controller = QRWindowController()
+            guard let window = controller.window else { throw QRError.invalidSize }
+            assert(window.styleMask.contains(.resizable), "Window should be resizable")
+            assert(window.contentMinSize == NSSize(width: 620, height: 400), "Minimum content size should be 620x400")
+            assert(window.contentRect(forFrameRect: window.frame).size == window.contentMinSize, "Window should start at its minimum size")
+            assert(window.frameAutosaveName.isEmpty, "Frame must not be autosaved so each launch resets the size")
+        }
+
         testRunner("Matrix subscript out of bounds safely returns false without crashing") {
             let matrix = try QRRenderer.matrix(for: url, correction: .high)
             assert(!matrix[-1, 0], "Negative row should return false")

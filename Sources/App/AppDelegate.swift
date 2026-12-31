@@ -8,6 +8,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = MainMenu.build()
 
         let controller = QRWindowController()
+        controller.loadText(from: .general)
         controller.showWindow(nil)
         windowController = controller
         NSApp.activate(ignoringOtherApps: true)

@@ -122,7 +122,7 @@ App identity lives in [`scripts/config.sh`](scripts/config.sh). Edit it directly
 ```bash
 export APP_NAME="${APP_NAME:-QR General}"
 export BUNDLE_ID="${BUNDLE_ID:-com.unamatasanatarai.QRGeneral}"
-export MIN_MACOS_VERSION="${MIN_MACOS_VERSION:-12.0}"
+export MIN_MACOS_VERSION="${MIN_MACOS_VERSION:-12.7.6}"
 export LS_UI_ELEMENT="${LS_UI_ELEMENT:-false}" # "true" for menu-bar-only / agent apps
 ```
 

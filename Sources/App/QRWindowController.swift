@@ -70,19 +70,17 @@ public final class QRWindowController: NSWindowController, NSWindowDelegate, NST
     // MARK: - Initialization
 
     public init() {
-        let fixedSize = NSSize(width: 620, height: 400)
+        // Smallest allowed size; the window can grow but never shrink below it.
+        // No frame autosave: every launch starts again at this size, centered.
+        let minimumSize = NSSize(width: 620, height: 400)
         let window = NSWindow(
-            contentRect: NSRect(origin: .zero, size: fixedSize),
-            styleMask: [.titled, .closable, .miniaturizable],
+            contentRect: NSRect(origin: .zero, size: minimumSize),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
         window.title = AppConfig.appName
-        window.contentMinSize = fixedSize
-        window.contentMaxSize = fixedSize
-        window.minSize = fixedSize
-        window.maxSize = fixedSize
-        window.setFrameAutosaveName("QRGeneral_NativeTitle_v6")
+        window.contentMinSize = minimumSize
 
         super.init(window: window)
         window.delegate = self
@@ -95,6 +93,16 @@ public final class QRWindowController: NSWindowController, NSWindowDelegate, NST
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) is not supported")
+    }
+
+    /// Puts the pasteboard's text into the input and regenerates the code.
+    /// Does nothing when the pasteboard holds no non-blank text.
+    public func loadText(from pasteboard: NSPasteboard) {
+        guard let text = pasteboard.string(forType: .string),
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        textView.string = text
+        textView.selectAll(nil)
+        regenerate()
     }
 
     // MARK: - UI Construction
