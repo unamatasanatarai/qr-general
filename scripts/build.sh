@@ -76,6 +76,16 @@ done
 lipo -create "${arch_bins[@]}" -output "${macos_dir}/${app_name}"
 rm -f "${arch_bins[@]}"
 
+# Fail the build unless the binary is universal and every slice targets MIN_MACOS_VERSION.
+app_bin="${macos_dir}/${app_name}"
+archs="$(lipo -archs "$app_bin")"
+for arch in arm64 x86_64; do
+    [[ " ${archs} " == *" ${arch} "* ]] || { printf 'Error: %s is missing the %s slice (has: %s)\n' "$app_bin" "$arch" "$archs" >&2; exit 1; }
+    minos="$(vtool -arch "$arch" -show-build "$app_bin" | awk '/minos/ { print $2; exit }')"
+    [[ "$minos" == "$MIN_MACOS_VERSION" ]] || { printf 'Error: %s slice targets macOS %s, expected %s\n' "$arch" "$minos" "$MIN_MACOS_VERSION" >&2; exit 1; }
+done
+printf '%s\n' "Verified: universal (${archs}), minimum macOS ${MIN_MACOS_VERSION}"
+
 printf '%s\n' "Generating ${app_name} Info.plist..."
 cat <<EOF >"${contents_dir}/Info.plist"
 <?xml version="1.0" encoding="UTF-8"?>

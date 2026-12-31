@@ -105,10 +105,10 @@ make run
 | Target | What it does |
 |---|---|
 | `make help` | List all targets |
-| `make build` | Compile the `.app` bundle into `build/` and increment `BUILD_NUMBER` |
+| `make build` | Compile the universal `.app` into `build/` and increment `BUILD_NUMBER`; fails unless both arm64 and x86_64 slices target `MIN_MACOS_VERSION` |
 | `make run` | Quit running copies, rebuild and launch |
 | `make kill` | Quit running copies of the app |
-| `make test` | Compile and run the native Swift test suite |
+| `make test` | Compile and run the native Swift test suite (renderer pixels, capacity limits, window, layout, menus, clipboard); never opens a window |
 | `make dmg` | Build a styled DMG with a custom background and an Applications shortcut |
 | `make coverage` | Run the tests with coverage and write the CRAP report to `.crap/report.html` |
 | `make revoke` | Reset macOS permissions and flush LaunchServices and QuickLook caches |

@@ -1,5 +1,38 @@
 import Cocoa
 
+/// A failed check. Thrown instead of trapping, so the runner reports FAIL and keeps going,
+/// and checks still run in optimized builds (unlike `assert`).
+struct TestFailure: Error, CustomStringConvertible {
+    let description: String
+}
+
+func expect(_ condition: @autoclosure () throws -> Bool, _ message: @autoclosure () -> String = "check failed",
+            file: StaticString = #fileID, line: UInt = #line) throws {
+    guard try condition() else { throw TestFailure(description: "\(file):\(line): \(message())") }
+}
+
+/// RGBA bytes of `image`, top row first, 4 bytes per pixel.
+func rgbaPixels(of image: CGImage) -> [UInt8] {
+    var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
+    let context = CGContext(
+        data: &bytes, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    )!
+    context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+    return bytes
+}
+
+/// Passes only when `block` throws exactly `expected`.
+func expectError(_ expected: QRError, file: StaticString = #fileID, line: UInt = #line, _ block: () throws -> Void) throws {
+    do {
+        try block()
+    } catch {
+        try expect((error as? QRError) == expected, "expected \(expected), got \(error)", file: file, line: line)
+        return
+    }
+    throw TestFailure(description: "\(file):\(line): expected \(expected), but nothing was thrown")
+}
+
 @main
 struct TestMain {
     static func main() {

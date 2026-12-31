@@ -5,11 +5,12 @@ public final class QRWindowController: NSWindowController, NSWindowDelegate, NST
     public static let defaultSize = 1000
     private static let previewMaxSize = 1200
     static let sizePresetValues = [512, 1000, 2048, 4096]
+    static let copyConfirmation: TimeInterval = 1.5
 
     // MARK: - Public Properties (Preserved for tests)
     private let textScrollView = NSTextView.scrollableTextView()
-    private let placeholderLabel = NSTextField(labelWithString: "Type or paste text / URL to generate QR…")
-    private let charCountLabel = NSTextField(labelWithString: "")
+    let placeholderLabel = NSTextField(labelWithString: "Type or paste text / URL to generate QR…")
+    let charCountLabel = NSTextField(labelWithString: "")
 
     public let sizeField = NSTextField(string: String(QRWindowController.defaultSize))
     let sizePresets = NSSegmentedControl()
@@ -29,7 +30,7 @@ public final class QRWindowController: NSWindowController, NSWindowDelegate, NST
 
     public let logoWell = NSImageView()
     let logoSlider = NSSlider()
-    private let logoScaleLabel = NSTextField(labelWithString: "30%")
+    let logoScaleLabel = NSTextField(labelWithString: "30%")
     private let removeLogoButton = NSButton(title: "Remove", target: nil, action: nil)
     public let chooseLogoButton = NSButton(title: "Choose Image…", target: nil, action: nil)
     private let changeLogoButton = NSButton(title: "Change…", target: nil, action: nil)
@@ -53,7 +54,7 @@ public final class QRWindowController: NSWindowController, NSWindowDelegate, NST
 
     public let statusLabel = NSTextField(wrappingLabelWithString: "")
     let copyButton = NSButton(title: "Copy", target: nil, action: nil)
-    private let saveButton = NSButton(title: "Save PNG…", target: nil, action: nil)
+    let saveButton = NSButton(title: "Save PNG…", target: nil, action: nil)
     private var copyResetWorkItem: DispatchWorkItem?
 
     private var logoImage: CGImage?
@@ -98,7 +99,10 @@ public final class QRWindowController: NSWindowController, NSWindowDelegate, NST
     /// Puts the pasteboard's text into the input and regenerates the code.
     /// Does nothing when the pasteboard holds no non-blank text.
     public func loadText(from pasteboard: NSPasteboard) {
-        guard let text = pasteboard.string(forType: .string),
+        // Check the declared types first: asking an image-only pasteboard for a string starts
+        // pasteboard type translation, which is slow at launch and can stall the main queue.
+        guard pasteboard.types?.contains(.string) == true,
+              let text = pasteboard.string(forType: .string),
               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         textView.string = text
         textView.selectAll(nil)
@@ -139,6 +143,7 @@ public final class QRWindowController: NSWindowController, NSWindowDelegate, NST
             // Left panel keeps its minimum-window width; all extra width goes to the QR preview.
             // (620 content width - 2 x 14 margins - 14 spacing) / 2 = 289
             leftPanel.widthAnchor.constraint(equalToConstant: 289),
+            rightPanel.topAnchor.constraint(equalTo: splitStack.topAnchor),
             rightPanel.bottomAnchor.constraint(lessThanOrEqualTo: splitStack.bottomAnchor)
         ])
 
@@ -287,7 +292,8 @@ public final class QRWindowController: NSWindowController, NSWindowDelegate, NST
 
         NSLayoutConstraint.activate([
             settingsGrid.leadingAnchor.constraint(equalTo: settingsCard.leadingAnchor, constant: 8),
-            settingsGrid.trailingAnchor.constraint(equalTo: settingsCard.trailingAnchor, constant: -8),
+            // The grid is narrower than the fixed-width card: keep it left-aligned instead of leaving the spare width unassigned.
+            settingsGrid.trailingAnchor.constraint(lessThanOrEqualTo: settingsCard.trailingAnchor, constant: -8),
             settingsGrid.topAnchor.constraint(equalTo: settingsCard.topAnchor, constant: 6),
             settingsGrid.bottomAnchor.constraint(equalTo: settingsCard.bottomAnchor, constant: -6)
         ])
@@ -362,6 +368,8 @@ public final class QRWindowController: NSWindowController, NSWindowDelegate, NST
         logoButtonsRow.orientation = .horizontal
         logoButtonsRow.alignment = .centerY
         logoButtonsRow.spacing = 6
+        logoButtonsRow.setHuggingPriority(.defaultHigh, for: .horizontal)
+        logoButtonsRow.setHuggingPriority(.defaultHigh, for: .vertical)
 
         logoSlider.minValue = Double(QRRenderer.logoScaleRange.lowerBound * 100)
         logoSlider.maxValue = Double(QRRenderer.logoScaleRange.upperBound * 100)
@@ -401,13 +409,18 @@ public final class QRWindowController: NSWindowController, NSWindowDelegate, NST
 
             logoActiveStack.leadingAnchor.constraint(equalTo: logoDetailsContainer.leadingAnchor),
             logoActiveStack.trailingAnchor.constraint(equalTo: logoDetailsContainer.trailingAnchor),
-            logoActiveStack.centerYAnchor.constraint(equalTo: logoDetailsContainer.centerYAnchor)
+            logoActiveStack.centerYAnchor.constraint(equalTo: logoDetailsContainer.centerYAnchor),
+
+            // A slider has no width of its own: the slider row fills the details column,
+            // which in turn fills the rest of the logo card (logoCardRow uses .fill).
+            logoScaleStack.widthAnchor.constraint(equalTo: logoActiveStack.widthAnchor)
         ])
 
         let logoCardRow = NSStackView(views: [logoWell, logoDetailsContainer])
         logoCardRow.orientation = .horizontal
         logoCardRow.alignment = .centerY
         logoCardRow.spacing = 10
+        logoCardRow.distribution = .fill
         logoCardRow.translatesAutoresizingMaskIntoConstraints = false
 
         logoCard.addSubview(logoCardRow)
@@ -416,7 +429,10 @@ public final class QRWindowController: NSWindowController, NSWindowDelegate, NST
             logoCardRow.leadingAnchor.constraint(equalTo: logoCard.leadingAnchor, constant: 8),
             logoCardRow.trailingAnchor.constraint(equalTo: logoCard.trailingAnchor, constant: -8),
             logoCardRow.topAnchor.constraint(equalTo: logoCard.topAnchor, constant: 6),
-            logoCardRow.bottomAnchor.constraint(equalTo: logoCard.bottomAnchor, constant: -6)
+            logoCardRow.bottomAnchor.constraint(equalTo: logoCard.bottomAnchor, constant: -6),
+
+            // The details are only centred vertically, so their container takes the logo well's height.
+            logoDetailsContainer.heightAnchor.constraint(equalTo: logoWell.heightAnchor)
         ])
 
         leftColumn.addArrangedSubview(textCard)
@@ -435,6 +451,8 @@ public final class QRWindowController: NSWindowController, NSWindowDelegate, NST
         rightColumn.orientation = .vertical
         rightColumn.alignment = .centerX
         rightColumn.spacing = 10
+        // Exact spacing: the default (gravity areas) only asks for "at least 10", which leaves positions ambiguous.
+        rightColumn.distribution = .fill
         rightColumn.translatesAutoresizingMaskIntoConstraints = false
 
         // Elevated QR Canvas
@@ -485,6 +503,9 @@ public final class QRWindowController: NSWindowController, NSWindowDelegate, NST
         actionsRow.orientation = .horizontal
         actionsRow.alignment = .centerY
         actionsRow.spacing = 10
+        // A stack view's own hugging defaults to 250, which leaves its trailing edge (and so its width) optional.
+        actionsRow.setHuggingPriority(.defaultHigh, for: .horizontal)
+        actionsRow.setHuggingPriority(.defaultHigh, for: .vertical)
 
         rightColumn.addArrangedSubview(previewContainer)
         // Note: statusLabel is intentionally not arranged in rightColumn to eliminate the clutter below the QR
@@ -684,12 +705,17 @@ public final class QRWindowController: NSWindowController, NSWindowDelegate, NST
 
     func openPanelDidEnd(_ response: NSApplication.ModalResponse, url: URL?) {
         guard response == .OK, let url = url else { return }
-        guard let image = NSImage(contentsOf: url) else {
+        do {
+            try setLogo(contentsOf: url)
+        } catch {
             DispatchQueue.main.async { [weak self] in
-                self?.showError(message: "Could not open \(url.lastPathComponent) as an image.")
+                self?.showError(message: error.localizedDescription)
             }
-            return
         }
+    }
+
+    func setLogo(contentsOf url: URL) throws {
+        guard let image = NSImage(contentsOf: url) else { throw QRError.unreadableImage(name: url.lastPathComponent) }
         setLogo(image)
     }
 
@@ -749,26 +775,27 @@ public final class QRWindowController: NSWindowController, NSWindowDelegate, NST
     }
 
     @objc public func copyQRCode(_ sender: Any?) {
-        copyQRCode(to: .general)
-    }
-
-    func copyQRCode(to pasteboard: NSPasteboard) {
         do {
-            let image = try renderFullSize()
-            guard let png = Self.pngData(for: image) else { throw QRError.renderFailed }
-            pasteboard.clearContents()
-            pasteboard.setData(png, forType: .png)
-            pasteboard.setData(NSBitmapImageRep(cgImage: image).tiffRepresentation, forType: .tiff)
-            copyButton.title = "✓ Copied!"
-            copyResetWorkItem?.cancel()
-            let workItem = DispatchWorkItem { [weak self] in
-                self?.copyButton.title = "Copy"
-            }
-            copyResetWorkItem = workItem
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: workItem)
+            try copyQRCode(to: .general)
         } catch {
             showError(message: error.localizedDescription)
         }
+    }
+
+    /// Puts the full-size code on `pasteboard` as PNG and TIFF; the Copy button confirms for `copyConfirmation` seconds.
+    func copyQRCode(to pasteboard: NSPasteboard) throws {
+        let image = try renderFullSize()
+        guard let png = Self.pngData(for: image) else { throw QRError.renderFailed }
+        pasteboard.clearContents()
+        pasteboard.setData(png, forType: .png)
+        pasteboard.setData(NSBitmapImageRep(cgImage: image).tiffRepresentation, forType: .tiff)
+        copyButton.title = "✓ Copied!"
+        copyResetWorkItem?.cancel()
+        let workItem = DispatchWorkItem { [weak self] in
+            self?.copyButton.title = "Copy"
+        }
+        copyResetWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.copyConfirmation, execute: workItem)
     }
 
     @objc public func saveQRCode(_ sender: Any?) {
@@ -784,13 +811,18 @@ public final class QRWindowController: NSWindowController, NSWindowDelegate, NST
     func savePanelDidEnd(_ response: NSApplication.ModalResponse, url: URL?) {
         guard response == .OK, let url = url else { return }
         do {
-            guard let png = Self.pngData(for: try renderFullSize()) else { throw QRError.renderFailed }
-            try png.write(to: url, options: .atomic)
+            try writePNG(to: url)
         } catch {
             DispatchQueue.main.async { [weak self] in
                 self?.showError(message: error.localizedDescription)
             }
         }
+    }
+
+    /// Writes the full-size code to `url` as a PNG.
+    func writePNG(to url: URL) throws {
+        guard let png = Self.pngData(for: try renderFullSize()) else { throw QRError.renderFailed }
+        try png.write(to: url, options: .atomic)
     }
 
     public func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {

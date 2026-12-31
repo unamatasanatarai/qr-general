@@ -24,6 +24,7 @@ public enum QRError: LocalizedError, Equatable {
     case invalidSize
     case sizeTooSmall(minimum: Int)
     case renderFailed
+    case unreadableImage(name: String)
 
     public var errorDescription: String? {
         switch self {
@@ -37,6 +38,8 @@ public enum QRError: LocalizedError, Equatable {
             return "Size must be at least \(minimum) px for this much text."
         case .renderFailed:
             return "The QR code could not be rendered."
+        case .unreadableImage(let name):
+            return "Could not open \(name) as an image."
         }
     }
 }
