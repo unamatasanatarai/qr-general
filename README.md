@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img alt="macOS 12+" src="https://img.shields.io/badge/macOS-12%2B-black?logo=apple">
+  <img alt="macOS 12.7.6+" src="https://img.shields.io/badge/macOS-12.7.6%2B-black?logo=apple">
   <img alt="Swift" src="https://img.shields.io/badge/Swift-AppKit-F05138?logo=swift&logoColor=white">
   <img alt="Zero dependencies" src="https://img.shields.io/badge/dependencies-0-success">
   <img alt="License: GPL-2.0" src="https://img.shields.io/badge/license-GPL--2.0-blue">
@@ -86,7 +86,7 @@ make test
 
 ### Download
 
-Get the DMG from the [latest release](https://github.com/unamatasanatarai/qr-general/releases/latest) and drag **QR General** into Applications. Requires **macOS 12 or later**.
+Get the DMG from the [latest release](https://github.com/unamatasanatarai/qr-general/releases/latest) and drag **QR General** into Applications. Requires **macOS 12.7.6 or later**.
 
 ### Build from source
 
@@ -111,8 +111,6 @@ make run
 | `make test` | Compile and run the native Swift test suite |
 | `make dmg` | Build a styled DMG with a custom background and an Applications shortcut |
 | `make coverage` | Run the tests with coverage and write the CRAP report to `.crap/report.html` |
-| `make crap` | Fail if any function's [CRAP score](https://testing.googleblog.com/2011/02/this-code-is-crap.html) is new or worse than `.crap/baseline.json` |
-| `make crap-baseline` | Accept the current CRAP scores as the new baseline |
 | `make revoke` | Reset macOS permissions and flush LaunchServices and QuickLook caches |
 | `make clean` | Remove build output and temporary test binaries |
 
@@ -133,7 +131,7 @@ export LS_UI_ELEMENT="${LS_UI_ELEMENT:-false}" # "true" for menu-bar-only / agen
 
 ## Code Quality
 
-[`crap`](https://testing.googleblog.com/2011/02/this-code-is-crap.html) scores every function by complexity and test coverage; settings are in [`.crap.toml`](.crap.toml) (threshold 8, `Sources/` only). `make crap` compiles the tests with coverage, runs them and fails only on functions that are new or scored worse than the committed `.crap/baseline.json`. After a deliberate change, run `make crap-baseline` and commit the baseline.
+[`crap`](https://testing.googleblog.com/2011/02/this-code-is-crap.html) scores every function by complexity and test coverage; settings are in [`.crap.toml`](.crap.toml) (threshold 8, `Sources/` only). `crap check` compiles the tests with coverage, runs them and fails only on functions that are new or scored worse than the committed `.crap/baseline.json`. After a deliberate change, run `crap baseline` and commit the baseline.
 
 ## Releasing
 

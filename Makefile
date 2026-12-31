@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help build run kill test coverage crap crap-baseline dmg revoke clean
+.PHONY: help build run kill test coverage dmg revoke clean
 
 APP_NAME  ?= $(shell bash -c 'source ./scripts/config.sh && echo "$$APP_NAME"')
 BUNDLE_ID ?= $(shell bash -c 'source ./scripts/config.sh && echo "$$BUNDLE_ID"')
@@ -34,14 +34,6 @@ test:
 ## coverage: Run tests with coverage and write the CRAP report (.crap/report.html), no gating
 coverage:
 	@crap report --recompute
-
-## crap: Fail on functions whose CRAP score is new or worse than .crap/baseline.json
-crap:
-	@crap check
-
-## crap-baseline: Accept the current CRAP scores as the new baseline
-crap-baseline:
-	@crap baseline
 
 ## dmg: Build styled DMG distribution package
 dmg:
