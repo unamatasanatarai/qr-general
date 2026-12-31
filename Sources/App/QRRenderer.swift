@@ -100,11 +100,9 @@ public enum QRRenderer {
 
         // Core Image adds its own margin; crop to the dark modules so we control the quiet zone.
         let (count, modules): (Int, [Bool]) = try pixels.withUnsafeBufferPointer { ptr in
-            guard let baseAddress = ptr.baseAddress else { throw QRError.renderFailed }
-
             @inline(__always)
             func isDark(_ x: Int, _ y: Int) -> Bool {
-                return baseAddress[(y * width + x) * 4] < 128
+                return ptr[(y * width + x) * 4] < 128
             }
 
             var minX = width, minY = height, maxX = -1, maxY = -1
@@ -124,7 +122,7 @@ public enum QRRenderer {
                 let rowOffset = row * count
                 let yOffset = (minY + row) * width
                 for column in 0..<count {
-                    modules[rowOffset + column] = baseAddress[(yOffset + minX + column) * 4] < 128
+                    modules[rowOffset + column] = ptr[(yOffset + minX + column) * 4] < 128
                 }
             }
             return (count, modules)
@@ -154,17 +152,36 @@ public enum QRRenderer {
         }
 
         let side = CGFloat(pixels)
-        let white = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
-        let black = CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1)
-
         context.setFillColor(white)
         context.fill(CGRect(x: 0, y: 0, width: side, height: side))
+        fillModules(of: matrix, in: context, quietZone: quietZone, side: side, total: total)
 
-        // Module edges snap to whole pixels so every module is crisp at any image size.
-        func edge(_ module: Int) -> CGFloat {
-            return (CGFloat(module) * side / CGFloat(total)).rounded()
+        if let logo = options.logo {
+            drawLogo(
+                logo,
+                scale: options.logoScale,
+                in: context,
+                symbolStart: edge(quietZone, side: side, total: total),
+                symbolEnd: edge(quietZone + matrix.count, side: side, total: total),
+                side: side
+            )
         }
 
+        guard let image = context.makeImage() else { throw QRError.renderFailed }
+        return image
+    }
+
+    private static let white = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+    private static let black = CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1)
+
+    /// Pixel position of a module edge, snapped to whole pixels so every module is crisp at any image size.
+    @inline(__always)
+    private static func edge(_ module: Int, side: CGFloat, total: Int) -> CGFloat {
+        return (CGFloat(module) * side / CGFloat(total)).rounded()
+    }
+
+    /// Fills each horizontal run of dark modules as one rectangle.
+    private static func fillModules(of matrix: QRMatrix, in context: CGContext, quietZone: Int, side: CGFloat, total: Int) {
         context.setShouldAntialias(false)
         context.setFillColor(black)
 
@@ -172,8 +189,8 @@ public enum QRRenderer {
         rects.reserveCapacity(matrix.count * 4)
 
         for row in 0..<matrix.count {
-            let top = edge(quietZone + row)
-            let bottom = edge(quietZone + row + 1)
+            let top = edge(quietZone + row, side: side, total: total)
+            let bottom = edge(quietZone + row + 1, side: side, total: total)
             var column = 0
             while column < matrix.count {
                 guard matrix[row, column] else {
@@ -184,52 +201,48 @@ public enum QRRenderer {
                 while column < matrix.count && matrix[row, column] {
                     column += 1
                 }
-                let left = edge(quietZone + start)
-                let right = edge(quietZone + column)
+                let left = edge(quietZone + start, side: side, total: total)
+                let right = edge(quietZone + column, side: side, total: total)
                 // Core Graphics has its origin at the bottom left.
                 rects.append(CGRect(x: left, y: side - bottom, width: right - left, height: bottom - top))
             }
         }
         context.fill(rects)
+    }
 
-        if let logo = options.logo {
-            let symbolStart = edge(quietZone)
-            let symbolEnd = edge(quietZone + matrix.count)
-            let rawScale = options.logoScale.isFinite ? options.logoScale : 0.30
-            let scale = min(max(rawScale, logoScaleRange.lowerBound), logoScaleRange.upperBound)
-            let backdropSide = ((symbolEnd - symbolStart) * scale).rounded()
-            let center = (symbolStart + symbolEnd) / 2
-            let backdrop = CGRect(
-                x: center - backdropSide / 2,
-                y: side - center - backdropSide / 2,
-                width: backdropSide,
-                height: backdropSide
-            )
+    /// Draws a white rounded backdrop in the middle of the symbol and fits the logo inside it.
+    private static func drawLogo(_ logo: CGImage, scale rawScale: CGFloat, in context: CGContext, symbolStart: CGFloat, symbolEnd: CGFloat, side: CGFloat) {
+        let finiteScale = rawScale.isFinite ? rawScale : 0.30
+        let scale = min(max(finiteScale, logoScaleRange.lowerBound), logoScaleRange.upperBound)
+        // The symbol is at least 21 px wide, so the backdrop and the box inside it are never empty.
+        let backdropSide = ((symbolEnd - symbolStart) * scale).rounded()
+        let center = (symbolStart + symbolEnd) / 2
+        let backdrop = CGRect(
+            x: center - backdropSide / 2,
+            y: side - center - backdropSide / 2,
+            width: backdropSide,
+            height: backdropSide
+        )
 
-            context.setShouldAntialias(true)
-            context.interpolationQuality = .high
-            let radius = backdropSide * 0.12
-            context.addPath(CGPath(roundedRect: backdrop, cornerWidth: radius, cornerHeight: radius, transform: nil))
-            context.setFillColor(white)
-            context.fillPath()
+        context.setShouldAntialias(true)
+        context.interpolationQuality = .high
+        let radius = backdropSide * 0.12
+        context.addPath(CGPath(roundedRect: backdrop, cornerWidth: radius, cornerHeight: radius, transform: nil))
+        context.setFillColor(white)
+        context.fillPath()
 
-            let box = backdrop.insetBy(dx: backdropSide * 0.05, dy: backdropSide * 0.05)
-            let logoWidth = CGFloat(logo.width)
-            let logoHeight = CGFloat(logo.height)
-            if logoWidth.isFinite && logoHeight.isFinite && logoWidth > 0 && logoHeight > 0 && box.width > 0 && box.height > 0 {
-                let fit = min(box.width / logoWidth, box.height / logoHeight)
-                let drawSize = CGSize(width: logoWidth * fit, height: logoHeight * fit)
-                context.draw(logo, in: CGRect(
-                    x: box.midX - drawSize.width / 2,
-                    y: box.midY - drawSize.height / 2,
-                    width: drawSize.width,
-                    height: drawSize.height
-                ))
-            }
-        }
-
-        guard let image = context.makeImage() else { throw QRError.renderFailed }
-        return image
+        // A CGImage always has a positive width and height.
+        let box = backdrop.insetBy(dx: backdropSide * 0.05, dy: backdropSide * 0.05)
+        let logoWidth = CGFloat(logo.width)
+        let logoHeight = CGFloat(logo.height)
+        let fit = min(box.width / logoWidth, box.height / logoHeight)
+        let drawSize = CGSize(width: logoWidth * fit, height: logoHeight * fit)
+        context.draw(logo, in: CGRect(
+            x: box.midX - drawSize.width / 2,
+            y: box.midY - drawSize.height / 2,
+            width: drawSize.width,
+            height: drawSize.height
+        ))
     }
 
     public static func render(text: String, correction: QRErrorCorrection, options: QRRenderOptions) throws -> CGImage {

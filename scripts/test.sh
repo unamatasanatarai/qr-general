@@ -37,6 +37,7 @@ done < <(find Sources/App -type f -name "*.swift" | sort)
 tests=(
     "Tests/AppTests/AppTests.swift"
     "Tests/AppTests/QRRendererTests.swift"
+    "Tests/AppTests/QRWindowControllerTests.swift"
     "Tests/AppTests/TestMain.swift"
 )
 

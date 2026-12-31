@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 public final class QRWindowController: NSWindowController, NSWindowDelegate, NSTextViewDelegate, NSTextFieldDelegate, NSMenuItemValidation {
     public static let defaultSize = 1000
     private static let previewMaxSize = 1200
-    private static let logoRasterSize: CGFloat = 2048
+    static let sizePresetValues = [512, 1000, 2048, 4096]
 
     // MARK: - Public Properties (Preserved for tests)
     private let textScrollView = NSTextView.scrollableTextView()
@@ -12,11 +12,11 @@ public final class QRWindowController: NSWindowController, NSWindowDelegate, NST
     private let charCountLabel = NSTextField(labelWithString: "")
 
     public let sizeField = NSTextField(string: String(QRWindowController.defaultSize))
-    private let sizePresets = NSSegmentedControl()
+    let sizePresets = NSSegmentedControl()
        // Error correction controls (Pills + legacy popup synced for test compatibility)
-    private let errorPills = NSSegmentedControl()
+    let errorPills = NSSegmentedControl()
     public let correctionPopUp = NSPopUpButton()
-    private let errorHelpLabel = NSTextField(labelWithString: "Maximum 30% recovery · Recommended for logos")
+    let errorHelpLabel = NSTextField(labelWithString: "Maximum 30% recovery · Recommended for logos")
 
     // MARK: - Logo Controls
     private let placeholderImage: NSImage? = {
@@ -28,7 +28,7 @@ public final class QRWindowController: NSWindowController, NSWindowDelegate, NST
     }()
 
     public let logoWell = NSImageView()
-    private let logoSlider = NSSlider()
+    let logoSlider = NSSlider()
     private let logoScaleLabel = NSTextField(labelWithString: "30%")
     private let removeLogoButton = NSButton(title: "Remove", target: nil, action: nil)
     public let chooseLogoButton = NSButton(title: "Choose Image…", target: nil, action: nil)
@@ -49,10 +49,10 @@ public final class QRWindowController: NSWindowController, NSWindowDelegate, NST
         iv.alphaValue = 0.75
         return iv
     }()
-    private let emptyLabel = NSTextField(labelWithString: "")
+    let emptyLabel = NSTextField(labelWithString: "")
 
     public let statusLabel = NSTextField(wrappingLabelWithString: "")
-    private let copyButton = NSButton(title: "Copy", target: nil, action: nil)
+    let copyButton = NSButton(title: "Copy", target: nil, action: nil)
     private let saveButton = NSButton(title: "Save PNG…", target: nil, action: nil)
     private var copyResetWorkItem: DispatchWorkItem?
 
@@ -569,27 +569,23 @@ public final class QRWindowController: NSWindowController, NSWindowDelegate, NST
             previewView.image = nil
             previewContainer.layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.5).cgColor
             emptyPlaceholderView.isHidden = false
-            if text.isEmpty {
-                emptyLabel.isHidden = true
-                emptyLabel.stringValue = ""
-            } else {
-                emptyLabel.isHidden = false
-                if let qrErr = error as? QRError {
-                    switch qrErr {
-                    case .textTooLong: emptyLabel.stringValue = "Text Exceeds Capacity"
-                    case .invalidSize: emptyLabel.stringValue = "Invalid Size"
-                    case .sizeTooSmall: emptyLabel.stringValue = "Size Too Small"
-                    default: emptyLabel.stringValue = "Render Failed"
-                    }
-                } else {
-                    emptyLabel.stringValue = "Render Failed"
-                }
-            }
+            emptyLabel.isHidden = text.isEmpty
+            emptyLabel.stringValue = text.isEmpty ? "" : Self.failureMessage(for: error)
             statusLabel.stringValue = ""
         }
 
         copyButton.isEnabled = hasQRCode
         saveButton.isEnabled = hasQRCode
+    }
+
+    /// Short label shown under the star when the code cannot be generated.
+    static func failureMessage(for error: Error) -> String {
+        switch error as? QRError {
+        case .textTooLong?: return "Text Exceeds Capacity"
+        case .invalidSize?: return "Invalid Size"
+        case .sizeTooSmall?: return "Size Too Small"
+        default: return "Render Failed"
+        }
     }
 
     public func renderFullSize() throws -> CGImage {
@@ -615,34 +611,21 @@ public final class QRWindowController: NSWindowController, NSWindowDelegate, NST
     }
 
     public func controlTextDidChange(_ notification: Notification) {
-        if let current = requestedSize {
-            switch current {
-            case 512: sizePresets.selectedSegment = 0
-            case 1000: sizePresets.selectedSegment = 1
-            case 2048: sizePresets.selectedSegment = 2
-            case 4096: sizePresets.selectedSegment = 3
-            default: sizePresets.selectedSegment = -1
-            }
-        } else {
-            sizePresets.selectedSegment = -1
-        }
+        sizePresets.selectedSegment = requestedSize.flatMap(Self.sizePresetValues.firstIndex(of:)) ?? -1
         regenerate()
     }
 
-    @objc private func sizePresetSelected(_ sender: NSSegmentedControl) {
-        let values = [512, 1000, 2048, 4096]
-        if sender.selectedSegment >= 0 && sender.selectedSegment < values.count {
-            sizeField.stringValue = String(values[sender.selectedSegment])
-            regenerate()
-        }
+    @objc func sizePresetSelected(_ sender: NSSegmentedControl) {
+        guard Self.sizePresetValues.indices.contains(sender.selectedSegment) else { return }
+        sizeField.stringValue = String(Self.sizePresetValues[sender.selectedSegment])
+        regenerate()
     }
 
-    @objc private func errorPillSelected(_ sender: NSSegmentedControl) {
-        let levels: [QRErrorCorrection] = [.low, .medium, .quartile, .high]
-        guard sender.selectedSegment >= 0 && sender.selectedSegment < levels.count else { return }
-        let selectedLevel = levels[sender.selectedSegment]
+    @objc func errorPillSelected(_ sender: NSSegmentedControl) {
+        let levels = QRErrorCorrection.allCases
+        guard levels.indices.contains(sender.selectedSegment) else { return }
         correctionPopUp.selectItem(at: sender.selectedSegment)
-        updateErrorHelpLabel(for: selectedLevel)
+        updateErrorHelpLabel(for: levels[sender.selectedSegment])
         regenerate()
     }
 
@@ -659,56 +642,62 @@ public final class QRWindowController: NSWindowController, NSWindowDelegate, NST
         }
     }
 
-    @objc private func optionsChanged(_ sender: Any?) {
-        if let idx = QRErrorCorrection.allCases.firstIndex(of: correction) {
-            errorPills.selectedSegment = idx
-            updateErrorHelpLabel(for: correction)
-        }
+    @objc func optionsChanged(_ sender: Any?) {
+        // `correction` always comes from the popup's items, which are exactly allCases.
+        errorPills.selectedSegment = QRErrorCorrection.allCases.firstIndex(of: correction) ?? 3
+        updateErrorHelpLabel(for: correction)
         logoScaleLabel.stringValue = "\(Int(logoSlider.doubleValue.rounded()))%"
 
-        // Fast path: if only logo slider moved and we already have a valid matrix, re-render preview directly
-        if let slider = sender as? NSSlider, slider === logoSlider, let matrix = currentMatrix, let size = requestedSize {
-            if let preview = try? QRRenderer.render(matrix, options: renderOptions(size: min(size, Self.previewMaxSize))) {
-                previewView.image = NSImage(cgImage: preview, size: .zero)
-                emptyPlaceholderView.isHidden = true
-                return
-            }
+        // Fast path: when only the logo slider moved, re-render the existing matrix instead of re-encoding the text.
+        if sender as AnyObject? === logoSlider, let matrix = currentMatrix, let size = requestedSize,
+           let preview = try? QRRenderer.render(matrix, options: renderOptions(size: min(size, Self.previewMaxSize))) {
+            previewView.image = NSImage(cgImage: preview, size: .zero)
+            return
         }
 
         regenerate()
     }
 
-    @objc private func clearText(_ sender: Any?) {
-        guard let textStorage = textView.textStorage, textStorage.length > 0 else { return }
-        if textView.shouldChangeText(in: NSRange(location: 0, length: textStorage.length), replacementString: "") {
-            textView.replaceCharacters(in: NSRange(location: 0, length: textStorage.length), with: "")
-            textView.didChangeText()
-        }
+    @objc func clearText(_ sender: Any?) {
+        // Goes through shouldChangeText/didChangeText so Clear can be undone and regenerates the code.
+        let all = NSRange(location: 0, length: (textView.string as NSString).length)
+        guard all.length > 0, textView.shouldChangeText(in: all, replacementString: "") else { return }
+        textView.replaceCharacters(in: all, with: "")
+        textView.didChangeText()
+    }
+
+    /// The window, when it can present a sheet (no other sheet is open).
+    var sheetWindow: NSWindow? {
+        return window?.attachedSheet == nil ? window : nil
     }
 
     @objc public func chooseLogo(_ sender: Any?) {
-        guard let window = window, window.attachedSheet == nil else { return }
+        guard let window = sheetWindow else { return }
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image]
         panel.allowsMultipleSelection = false
         panel.message = "Choose an emblem or logo for the QR code"
         panel.beginSheetModal(for: window) { [weak self] response in
-            guard response == .OK, let url = panel.url else { return }
-            guard let image = NSImage(contentsOf: url) else {
-                DispatchQueue.main.async {
-                    self?.showError(message: "Could not open \(url.lastPathComponent) as an image.")
-                }
-                return
-            }
-            self?.setLogo(image)
+            self?.openPanelDidEnd(response, url: panel.url)
         }
+    }
+
+    func openPanelDidEnd(_ response: NSApplication.ModalResponse, url: URL?) {
+        guard response == .OK, let url = url else { return }
+        guard let image = NSImage(contentsOf: url) else {
+            DispatchQueue.main.async { [weak self] in
+                self?.showError(message: "Could not open \(url.lastPathComponent) as an image.")
+            }
+            return
+        }
+        setLogo(image)
     }
 
     @objc public func removeLogo(_ sender: Any?) {
         setLogo(nil)
     }
 
-    @objc private func logoWellChanged(_ sender: Any?) {
+    @objc func logoWellChanged(_ sender: Any?) {
         if logoWell.image === placeholderImage {
             setLogo(nil)
         } else {
@@ -717,21 +706,15 @@ public final class QRWindowController: NSWindowController, NSWindowDelegate, NST
     }
 
     public func setLogo(_ image: NSImage?) {
-        if let image = image, image !== placeholderImage {
+        logoImage = image.flatMap(Self.rasterizedLogo(from:))
+        if logoImage != nil {
             logoWell.image = image
-            logoWell.contentTintColor = nil
-            logoImage = Self.rasterizedLogo(from: image)
-            if logoImage != nil {
-                // Adding a logo auto-selects High (30%)
-                errorPills.selectedSegment = 3
-                correctionPopUp.selectItem(at: 3)
-                updateErrorHelpLabel(for: .high)
-            }
-        } else {
-            logoImage = nil
-            logoWell.image = placeholderImage
-            logoWell.contentTintColor = .tertiaryLabelColor
+            // Adding a logo auto-selects High (30%)
+            errorPills.selectedSegment = 3
+            correctionPopUp.selectItem(at: 3)
+            updateErrorHelpLabel(for: .high)
         }
+        // updateLogoControls() puts the placeholder back when there is no logo.
         updateLogoControls()
         regenerate()
     }
@@ -753,59 +736,26 @@ public final class QRWindowController: NSWindowController, NSWindowDelegate, NST
         }
     }
 
-    private static func loadGeneralStar() -> NSImage? {
-        if let image = NSImage(named: NSImage.Name("GeneralStar")) {
-            return image
-        }
-        if let url = Bundle.main.url(forResource: "GeneralStar", withExtension: "png"),
-           let image = NSImage(contentsOf: url) {
-            return image
-        }
-        if let url = Bundle.main.url(forResource: "GeneralStar", withExtension: "svg"),
-           let image = NSImage(contentsOf: url) {
-            return image
-        }
-        for path in ["Resources/GeneralStar.png", "Resources/GeneralStar.svg"] {
-            if let image = NSImage(contentsOfFile: path) {
-                return image
-            }
-        }
-        return nil
+    /// The star ships in the app's Resources; the relative path is for test and development runs.
+    static func loadGeneralStar() -> NSImage? {
+        return NSImage(named: NSImage.Name("GeneralStar")) ?? NSImage(contentsOfFile: "Resources/GeneralStar.png")
     }
 
-    private static func rasterizedLogo(from image: NSImage) -> CGImage? {
-        let size = image.size
-        guard size.width > 0, size.height > 0 else { return nil }
-        var rect = NSRect(origin: .zero, size: size)
-        if let direct = image.cgImage(forProposedRect: &rect, context: nil, hints: nil) {
-            return direct
-        }
-        let width = Int(min(size.width, logoRasterSize))
-        let height = Int(min(size.height, logoRasterSize))
-        guard width > 0, height > 0 else { return nil }
-        guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
-              let context = CGContext(
-                  data: nil,
-                  width: width,
-                  height: height,
-                  bitsPerComponent: 8,
-                  bytesPerRow: 0,
-                  space: colorSpace,
-                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-              ) else { return nil }
-        let graphicsContext = NSGraphicsContext(cgContext: context, flipped: false)
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = graphicsContext
-        image.draw(in: NSRect(x: 0, y: 0, width: width, height: height))
-        NSGraphicsContext.restoreGraphicsState()
-        return context.makeImage()
+    /// cgImage(forProposedRect:) returns a bitmap rep directly and renders any other rep (PDF, SVG) into one.
+    static func rasterizedLogo(from image: NSImage) -> CGImage? {
+        guard image.size.width > 0, image.size.height > 0 else { return nil }
+        var rect = NSRect(origin: .zero, size: image.size)
+        return image.cgImage(forProposedRect: &rect, context: nil, hints: nil)
     }
 
     @objc public func copyQRCode(_ sender: Any?) {
+        copyQRCode(to: .general)
+    }
+
+    func copyQRCode(to pasteboard: NSPasteboard) {
         do {
             let image = try renderFullSize()
             guard let png = Self.pngData(for: image) else { throw QRError.renderFailed }
-            let pasteboard = NSPasteboard.general
             pasteboard.clearContents()
             pasteboard.setData(png, forType: .png)
             pasteboard.setData(NSBitmapImageRep(cgImage: image).tiffRepresentation, forType: .tiff)
@@ -822,19 +772,23 @@ public final class QRWindowController: NSWindowController, NSWindowDelegate, NST
     }
 
     @objc public func saveQRCode(_ sender: Any?) {
-        guard let window = window, hasQRCode, window.attachedSheet == nil else { return }
+        guard hasQRCode, let window = sheetWindow else { return }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png]
         panel.nameFieldStringValue = "QR Code.png"
         panel.beginSheetModal(for: window) { [weak self] response in
-            guard response == .OK, let url = panel.url, let self = self else { return }
-            do {
-                guard let png = Self.pngData(for: try self.renderFullSize()) else { throw QRError.renderFailed }
-                try png.write(to: url, options: .atomic)
-            } catch {
-                DispatchQueue.main.async {
-                    self.showError(message: error.localizedDescription)
-                }
+            self?.savePanelDidEnd(response, url: panel.url)
+        }
+    }
+
+    func savePanelDidEnd(_ response: NSApplication.ModalResponse, url: URL?) {
+        guard response == .OK, let url = url else { return }
+        do {
+            guard let png = Self.pngData(for: try renderFullSize()) else { throw QRError.renderFailed }
+            try png.write(to: url, options: .atomic)
+        } catch {
+            DispatchQueue.main.async { [weak self] in
+                self?.showError(message: error.localizedDescription)
             }
         }
     }

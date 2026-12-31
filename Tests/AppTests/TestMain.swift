@@ -33,6 +33,9 @@ struct TestMain {
         print("\n--- QR Rendering Suite ---")
         QRRendererTests.run(testRunner: runTest)
 
+        print("\n--- Window Controller Suite ---")
+        QRWindowControllerTests.run(testRunner: runTest)
+
         let totalElapsedMs = (CFAbsoluteTimeGetCurrent() - totalStart) * 1000.0
 
         print("\n--------------------------------------------------")
