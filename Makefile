@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup build run kill test dmg release revoke clean
+.PHONY: help build run kill test coverage crap crap-baseline dmg revoke clean
 
 APP_NAME  ?= $(shell bash -c 'source ./scripts/config.sh && echo "$$APP_NAME"')
 BUNDLE_ID ?= $(shell bash -c 'source ./scripts/config.sh && echo "$$BUNDLE_ID"')
@@ -7,14 +7,10 @@ APP_BUNDLE := build/$(APP_NAME).app
 
 ## help: Display this help message
 help:
-	@echo "Usage: make [target]   (release: make release <x.y.z>)"
+	@echo "Usage: make [target]   (release: ggrel <x.y.z>)"
 	@echo ""
 	@echo "Targets:"
 	@awk '/^##/ { printf "  \033[36m%-20s\033[0m %s\n", substr($$2, 1, length($$2)-1), substr($$0, index($$0, $$3)) }' $(MAKEFILE_LIST)
-
-## setup: Configure app ID and app name
-setup:
-	@./scripts/setup.sh
 
 ## build: Compile application bundle (.app), incrementing BUILD_NUMBER
 build:
@@ -35,28 +31,21 @@ kill:
 test:
 	@./scripts/test.sh
 
+## coverage: Run tests with coverage and write the CRAP report (.crap/report.html), no gating
+coverage:
+	@crap report --recompute
+
+## crap: Fail on functions whose CRAP score is new or worse than .crap/baseline.json
+crap:
+	@crap check
+
+## crap-baseline: Accept the current CRAP scores as the new baseline
+crap-baseline:
+	@crap baseline
+
 ## dmg: Build styled DMG distribution package
 dmg:
 	@./scripts/build_dmg.sh
-
-# Capture positional arguments for release targets (e.g. make release 1.1.0)
-ifeq ($(firstword $(MAKECMDGOALS)),release)
-  RELEASE_TARGET_VERSION := $(word 2,$(MAKECMDGOALS))
-  ifneq ($(RELEASE_TARGET_VERSION),)
-    $(eval $(RELEASE_TARGET_VERSION):;@:)
-  endif
-endif
-
-# Only accept VERSION from the make command line, never from the environment.
-RELEASE_VERSION := $(or $(RELEASE_TARGET_VERSION),$(if $(filter command line,$(origin VERSION)),$(VERSION)))
-
-## release: Release a new, higher version (make release <x.y.z>), build DMG, tag & publish
-release:
-	@if [ -z "$(RELEASE_VERSION)" ]; then \
-		echo "Error: A version is required: make release <x.y.z> (current: $$(cat VERSION))" >&2; \
-		exit 1; \
-	fi
-	@./scripts/release.sh "$(RELEASE_VERSION)"
 
 ## revoke: Reset permissions and clear macOS caches
 revoke:
@@ -72,5 +61,5 @@ revoke:
 ## clean: Remove build artifacts and temporary files
 clean:
 	@echo "==> Cleaning build artifacts..."
-	@rm -rf build .build /tmp/RunSwiftTests*
+	@rm -rf build .build /tmp/RunSwiftTests* .crap/coverage.json .crap/tests .crap/tests.profdata .crap/tests.profraw .crap/report.json .crap/report.html .crap/baseline.html
 	@echo "✅ Clean complete."

@@ -105,19 +105,20 @@ make run
 | Target | What it does |
 |---|---|
 | `make help` | List all targets |
-| `make setup` | Set the app name and bundle identifier in `scripts/config.sh` |
 | `make build` | Compile the `.app` bundle into `build/` and increment `BUILD_NUMBER` |
 | `make run` | Quit running copies, rebuild and launch |
 | `make kill` | Quit running copies of the app |
 | `make test` | Compile and run the native Swift test suite |
 | `make dmg` | Build a styled DMG with a custom background and an Applications shortcut |
-| `make release <x.y.z>` | Test, bump `VERSION`, build the DMG, tag and publish a GitHub release |
+| `make coverage` | Run the tests with coverage and write the CRAP report to `.crap/report.html` |
+| `make crap` | Fail if any function's [CRAP score](https://testing.googleblog.com/2011/02/this-code-is-crap.html) is new or worse than `.crap/baseline.json` |
+| `make crap-baseline` | Accept the current CRAP scores as the new baseline |
 | `make revoke` | Reset macOS permissions and flush LaunchServices and QuickLook caches |
 | `make clean` | Remove build output and temporary test binaries |
 
 ## Configuration
 
-App identity lives in [`scripts/config.sh`](scripts/config.sh). Edit it directly or run `make setup`:
+App identity lives in [`scripts/config.sh`](scripts/config.sh). Edit it directly:
 
 ```bash
 export APP_NAME="${APP_NAME:-QR General}"
@@ -130,20 +131,25 @@ export LS_UI_ELEMENT="${LS_UI_ELEMENT:-false}" # "true" for menu-bar-only / agen
 - **Build number:** every build increments `BUILD_NUMBER` and writes it to `CFBundleVersion`.
 - **Signing:** builds are ad-hoc signed with a designated requirement pinned to the bundle ID, so macOS permissions persist across rebuilds without a certificate. `make revoke` resets them.
 
+## Code Quality
+
+[`crap`](https://testing.googleblog.com/2011/02/this-code-is-crap.html) scores every function by complexity and test coverage; settings are in [`.crap.toml`](.crap.toml) (threshold 8, `Sources/` only). `make crap` compiles the tests with coverage, runs them and fails only on functions that are new or scored worse than the committed `.crap/baseline.json`. After a deliberate change, run `make crap-baseline` and commit the baseline.
+
 ## Releasing
 
 ```bash
-export GEMINI_API_KEY="your-api-key"
-make release 1.2.3
+ggrel 1.2.3 --dry-run   # preview the notes and the actions
+ggrel 1.2.3
 ```
 
-Releases follow a **gather → ask → do** flow:
+[`ggrel`](https://github.com/unamatasanatarai/gemini-dev-tools/blob/master/ggrel) writes the release notes with Gemini and hands them to `grel`, which reads [`.release.sh`](.release.sh):
 
-1. **Gather** (read-only): validate that the version is higher than both `VERSION` and the latest tag, confirm the branch is in sync with `origin` and `gh` is logged in, draft release notes (a Gemini summary, the full commit list and a compare link) and run the tests.
-2. **Ask:** print a full release preview. Nothing changes until you type `yes`.
-3. **Do:** set `VERSION`, build the DMG, commit, tag `vX.Y.Z`, push and publish the GitHub release. If a step fails before the commit, `VERSION` is restored.
+1. Run `./scripts/test.sh`.
+2. Write the version to `VERSION` and commit `chore(release): bump version to vX.Y.Z`.
+3. Build the DMG (`./scripts/build_dmg.sh`) and fold the new `BUILD_NUMBER` into that commit.
+4. Tag `vX.Y.Z`, push the branch and the tag, and publish the GitHub release with `build/QR General-X.Y.Z.dmg` attached.
 
-The working tree must be clean, apart from `BUILD_NUMBER`.
+Tracked files must be committed first (including `BUILD_NUMBER` after a local build).
 
 ## Project Structure
 
@@ -154,7 +160,7 @@ Sources/App/
 ├── MainMenu.swift            # File / Edit / Window menus and shortcuts
 ├── AppDelegate.swift, Main.swift, AppConfig.swift
 Tests/AppTests/               # Rendering, sizing, decode and window tests
-scripts/                      # Build, test, DMG, setup and release scripts
+scripts/                      # Build, test and DMG scripts
 Resources/                    # App icon, logo, sample QR code, DMG artwork
 ```
 

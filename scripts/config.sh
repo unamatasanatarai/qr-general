@@ -2,7 +2,7 @@
 
 # Application Configuration
 # These variables configure your application name, bundle ID, and build options.
-# Run `make setup` to set the app name and bundle ID, or modify this file directly.
+# Edit this file directly to change the app name or bundle ID.
 
 export APP_NAME="${APP_NAME:-QR General}"
 export BUNDLE_ID="${BUNDLE_ID:-com.unamatasanatarai.QRGeneral}"
