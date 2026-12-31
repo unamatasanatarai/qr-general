@@ -136,8 +136,10 @@ public final class QRWindowController: NSWindowController, NSWindowDelegate, NST
             splitStack.topAnchor.constraint(equalTo: visualEffect.topAnchor, constant: 14),
             splitStack.bottomAnchor.constraint(equalTo: visualEffect.bottomAnchor, constant: -14),
 
-            // Left and Right panels each take exactly 50% of the content width
-            leftPanel.widthAnchor.constraint(equalTo: rightPanel.widthAnchor)
+            // Left panel keeps its minimum-window width; all extra width goes to the QR preview.
+            // (620 content width - 2 x 14 margins - 14 spacing) / 2 = 289
+            leftPanel.widthAnchor.constraint(equalToConstant: 289),
+            rightPanel.bottomAnchor.constraint(lessThanOrEqualTo: splitStack.bottomAnchor)
         ])
 
         updateLogoControls()
@@ -488,12 +490,15 @@ public final class QRWindowController: NSWindowController, NSWindowDelegate, NST
         // Note: statusLabel is intentionally not arranged in rightColumn to eliminate the clutter below the QR
         rightColumn.addArrangedSubview(actionsRow)
 
-        let heightConstraint = previewContainer.heightAnchor.constraint(equalTo: previewContainer.widthAnchor)
-        heightConstraint.priority = .defaultHigh
+        // Square preview: as wide as the column, but shrinks when the window is too short.
+        let fillWidth = previewContainer.widthAnchor.constraint(equalTo: rightColumn.widthAnchor)
+        // Below the window's own size-holding priority (500), so the preview never resizes the window.
+        fillWidth.priority = NSLayoutConstraint.Priority(490)
 
         NSLayoutConstraint.activate([
-            previewContainer.widthAnchor.constraint(equalTo: rightColumn.widthAnchor),
-            heightConstraint,
+            previewContainer.widthAnchor.constraint(lessThanOrEqualTo: rightColumn.widthAnchor),
+            previewContainer.heightAnchor.constraint(equalTo: previewContainer.widthAnchor),
+            fillWidth,
 
             previewView.leadingAnchor.constraint(equalTo: previewContainer.leadingAnchor, constant: 6),
             previewView.trailingAnchor.constraint(equalTo: previewContainer.trailingAnchor, constant: -6),

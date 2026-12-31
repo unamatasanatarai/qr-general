@@ -138,6 +138,30 @@ public enum QRRendererTests {
             assert(window.frameAutosaveName.isEmpty, "Frame must not be autosaved so each launch resets the size")
         }
 
+        testRunner("Enlarging the window grows only the QR preview; the left panel keeps its width") {
+            let controller = QRWindowController()
+            controller.textView.string = url
+            controller.regenerate()
+            guard let window = controller.window, let contentView = window.contentView,
+                  let scroll = controller.textView.enclosingScrollView,
+                  let preview = controller.previewView.superview else { throw QRError.invalidSize }
+
+            contentView.layoutSubtreeIfNeeded()
+            let leftWidth = scroll.frame.width
+            let smallPreview = preview.frame.width
+
+            for size in [NSSize(width: 1200, height: 800), NSSize(width: 1400, height: 500)] {
+                window.setContentSize(size)
+                contentView.layoutSubtreeIfNeeded()
+                assert(contentView.frame.size == size, "Window should keep the size it was given, got \(contentView.frame.size)")
+                assert(scroll.frame.width == leftWidth, "Left panel width should not change")
+                assert(preview.frame.width > smallPreview, "Preview should grow")
+                assert(preview.frame.width == preview.frame.height, "Preview should stay square")
+                let rect = preview.convert(preview.bounds, to: nil)
+                assert(rect.minY >= 0 && rect.maxY <= size.height, "Preview should fit inside the window")
+            }
+        }
+
         testRunner("Matrix subscript out of bounds safely returns false without crashing") {
             let matrix = try QRRenderer.matrix(for: url, correction: .high)
             assert(!matrix[-1, 0], "Negative row should return false")
